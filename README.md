@@ -436,7 +436,7 @@ The model weights are stored in FP16 for memory efficiency, but the input and ou
 ## 🚧 Roadmap
 
 - [x] Phase 1 — Core pipeline, ONNX export, FastAPI backend
-- [ ] Phase 2 — Grad-CAM explainability heatmaps
+- [x] Phase 2 — Grad-CAM explainability heatmaps
 - [ ] Phase 3 — DICOM native support, 3D volumetrics
 - [ ] Phase 4 — Vision-Language RAG tutor, mobile 3D viewer
 - [ ] Phase 5 — Multi-model routing (skin lesion, retinal, brain MRI)
