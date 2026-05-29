@@ -6,6 +6,7 @@ from fastapi import APIRouter, File, UploadFile, HTTPException
 from PIL import Image
 import io
 import onnxruntime as ort
+from services.gradcam import generate_gradcam, LABELS as GRADCAM_LABELS
 
 router = APIRouter()
 
@@ -94,4 +95,50 @@ async def predict(file: UploadFile = File(...)):
         "predictions": results_sorted,
         "top_finding": max(results, key=results.get),
         "model_version": "densenet121_fp16_v1",
+    }
+
+@router.post("/explain")
+async def explain(
+    file: UploadFile = File(...),
+    target_class: str | None = None,   # Optional: "Pneumonia", "Effusion", etc.
+):
+    """
+    Generate a Grad-CAM heatmap explaining the model's prediction.
+    
+    This is heavier than /predict (~300ms vs ~50ms) because it runs
+    a full PyTorch forward+backward pass. Call it on-demand when the
+    user requests an explanation, not on every upload.
+    
+    Optional target_class: if provided, explains that specific disease.
+    If omitted, explains the model's top predicted class.
+    """
+    if file.content_type not in ("image/jpeg", "image/png", "image/webp"):
+        raise HTTPException(status_code=400, detail="Only JPEG/PNG/WebP accepted")
+
+    image_bytes = await file.read()
+    if len(image_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File exceeds 10MB limit")
+
+    # Resolve target class index
+    target_idx = None
+    if target_class:
+        if target_class not in GRADCAM_LABELS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown class '{target_class}'. Valid: {GRADCAM_LABELS}"
+            )
+        target_idx = GRADCAM_LABELS.index(target_class)
+
+    try:
+        result = generate_gradcam(image_bytes, target_class_idx=target_idx)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Grad-CAM error: {str(e)}")
+
+    return {
+        "heatmap_data_url": result["heatmap_data_url"],
+        "target_class":     result["target_class"],
+        "target_class_idx": result["target_class_idx"],
+        "probabilities":    result["probabilities"],
+        "top_finding":      result["top_finding"],
+        "model_version":    "densenet121_gradcam_v1",
     }
